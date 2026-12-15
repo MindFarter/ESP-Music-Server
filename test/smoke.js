@@ -25,7 +25,7 @@ export default {
   version: '0.1.0',
   description: 'Test adapter',
   async search(query) {
-    return query ? [{ id: 'one', title: 'Sample track', artist: 'Example' }] : [];
+    return query ? [{ id: 'one', title: 'Sample track', artist: 'Example' }, { id: 'two', title: 'Sample station', board: false, station: true }] : [];
   },
   async resolve(id) {
     return { url: 'https://radio.example/track.mp3', title: id, artist: 'Example' };
@@ -119,8 +119,62 @@ test('radio stations can be managed, listed in an M3U, and searched plugins can 
   assert.equal(plugins.b.plugins[0].id, 'sample');
   const items = await j('/api/plugins/sample/search?q=sample');
   assert.equal(items.b[0].title, 'Sample track');
+  assert.deepEqual(items.b.map(i => [i.board, i.station]), [[true, false], [false, true]], 'a plugin can mark an item as browser-only or as a station');
   const resolved = await post('/api/plugins/sample/resolve', { itemId: 'one' });
   assert.equal(resolved.b.url, 'https://radio.example/track.mp3');
+});
+
+test('the radio-browser plugin finds stations worldwide and says which ones the board can play', async t => {
+  const { default: rb } = await import('../plugins/radio-browser.js');
+  const station = (n, extra) => ({ stationuuid: `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`, name: `Station ${n}`, url_resolved: `http://s${n}.example/live`, codec: 'MP3', bitrate: 128, hls: 0, country: 'France', clickcount: n, ...extra });
+  let found = [
+    station(1),
+    station(2, { url_resolved: 'https://s2.example/live', clickcount: 900 }),
+    station(3, { codec: 'AAC', clickcount: 999 }),
+    station(4, { hls: 1 }),
+    station(5, { url_resolved: 'http://s5.example/list.m3u8?x=1' }),
+    station(6, { clickcount: 50 }),
+    station(7, { name: '  ' }),
+    station(8, { url_resolved: '', url: '' }),
+  ];
+  const asked = [], real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async (input, options) => {
+    const u = new URL(input);
+    if (!u.hostname.endsWith('radio-browser.info')) return real(input, options);
+    asked.push(u);
+    assert.match(options.headers['User-Agent'], /^ESPMusicServer\//);
+    const body = u.pathname.startsWith('/json/url/') ? { ok: true, name: 'Station 1', url: 'http://s1.example/live' } : found;
+    return new Response(JSON.stringify(body));
+  };
+
+  const items = await rb.search('france');
+  assert.deepEqual(items.map(i => i.title), ['Station 6', 'Station 1', 'Station 2', 'Station 3', 'Station 5', 'Station 4'], 'board stations first, most popular first, each listed once');
+  assert.deepEqual(items.map(i => i.artist), ['Board', 'Board', 'Board (may not play)', 'Browser only', 'Browser only', 'Browser only']);
+  assert.deepEqual(items.map(i => i.board), [true, true, true, false, false, false]);
+  assert.ok(items.every(i => i.station));
+  assert.equal(items[0].album, 'MP3 128 kbps \u00b7 France', 'the format comes first, so a long country name cannot hide it');
+  const params = key => asked.map(u => u.searchParams.get(key)).filter(Boolean);
+  assert.deepEqual([params('name'), params('tag'), params('country')], [['france'], ['france'], ['France']], 'the directory matches country names by capital letter');
+
+  asked.length = 0; await rb.search('UK');
+  assert.deepEqual(asked.map(u => u.searchParams.get('countrycode')), ['GB']);
+  asked.length = 0; await rb.search('');
+  assert.equal(asked.length, 1, 'an empty search lists popular stations');
+
+  found = Array.from({ length: 130 }, (_, i) => station(i + 1));
+  asked.length = 0;
+  assert.equal((await rb.search('jazz')).length, 100);
+  assert.equal((await rb.search('jazz page 2')).length, 30);
+  assert.equal(asked.at(-1).searchParams.get('country'), 'Jazz');
+
+  assert.deepEqual(await rb.resolve(found[0].stationuuid), { url: 'http://s1.example/live', title: 'Station 1', artist: 'World radio' });
+  asked.length = 0;
+  await assert.rejects(rb.resolve('../../stats'), /station/i);
+  assert.equal(asked.length, 0);
+
+  globalThis.fetch = async () => { throw new TypeError('fetch failed'); };
+  await assert.rejects(rb.search('jazz'), /Radio Browser/);
 });
 
 const idOf = async title => (await j('/api/browse/tracks')).b.items.find(t => t.title === title).id;

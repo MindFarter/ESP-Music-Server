@@ -1,4 +1,4 @@
-# ESP Music Server — V0.0.2              <a href="https://deepwiki.com/MindFarter/ESP-Music-Server"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
+# ESP Music Server — V0.0.3              <a href="https://deepwiki.com/MindFarter/ESP-Music-Server"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
 
 A local music server and web player for ESP32 boards running 
 [LCD Wizard](https://lcdwizard.com/). It scans your music folders, streams
@@ -33,10 +33,13 @@ the same controls act on that selected output.
   address into LCD Wizard's Internet Radio widget.
 - **Radio tab:** add and delete stations by name and direct HTTP(S) stream URL;
   listen in the browser or send the station to a board.
+- **World radio:** search stations worldwide from the Plugins tab, see which ones
+  suit the board, and save them to your radio list. See
+  [World radio](#world-radio).
 - **Plugins tab:** load trusted, local provider adapters for search and playback.
-  No provider plugins are bundled. This is an extension interface, not a
-  Spotify or Tidal integration; provider authentication, service terms and
-  stream compatibility must be handled by the adapter.
+  One is bundled (World radio). This is an extension interface, not a Spotify
+  or Tidal integration; provider authentication, service terms and stream
+  compatibility must be handled by the adapter.
 - **Board Page:** a remote control the board itself serves from its SD card. It
   wears the same theme, logo and stylesheet as this server's page, browses the
   same library and radio stations, and controls the same player. Download it as
@@ -115,7 +118,7 @@ In a terminal opened in the project folder:
 npm install
 npm start
 ```
-Open the address printed by the server (usually `http://\<this-computer>:8787` ;
+Open the address printed by the server (usually `http://\<this-computer>:8787`;
 use `http://localhost:8787` on the same computer). In **Settings**, add your
 music folder(s) and select **Save and scan** . The server also runs on a
 Raspberry Pi.
@@ -195,11 +198,10 @@ that hardware yet.** The facts below come from the makers' documentation:
 - [Waveshare ESP32-S3-Pico](https://docs.waveshare.com/ESP32-S3-Pico)**:**
   ESP32-S3R2 with 16 MB flash and 2 MB PSRAM. Waveshare says GPIO33 to GPIO37
   are used by the PSRAM, so do not assign them to anything in the designer.
-- 
-  [Waveshare 2-inch capacitive touch LCD](https://docs.waveshare.com/2inch_Capacitive_Touch_LCD)**
-  :** 240 x 320, ST7789 driver on SPI, CST816D touch on I2C, and a TF (SD) card
-  slot on the back. The SD slot shares the screen's SPI bus (MISO, MOSI, SCLK)
-  and has its own chip select, so give both the same bus pins in the designer.
+- **[Waveshare 2-inch capacitive touch LCD](https://docs.waveshare.com/2inch_Capacitive_Touch_LCD):**
+  240 x 320, ST7789 driver on SPI, CST816D touch on I2C, and a TF (SD) card slot
+  on the back. The SD slot shares the screen's SPI bus (MISO, MOSI, SCLK) and
+  has its own chip select, so give both the same bus pins in the designer.
   Waveshare's ESP32-S3 guide for this screen lists MISO 42, MOSI 2, SCLK 1,
   SD_CS 38, LCD_CS 39, LCD_DC 41, LCD_RST 40, LCD_BL 6, touch SDA 15, SCL 7,
   INT 17 and RST 16. Check that against your wiring.
@@ -221,8 +223,8 @@ matter. What changes is the audio wiring and the profile. A board without PSRAM
 ## The Board Page
 
 Download the **board pack** from **Settings** and upload the files inside `www/`
-to the board's `/www` folder through `http://\<board>/files`. Open `
-http://\<board>/` in any browser on your network.
+to the board's `/www` folder through `http://\<board>/files`. Open
+`http://\<board>/` in any browser on your network.
 
 - **The same as the server:** it uses the server's own stylesheet, theme colours
   and logo, with the same library (artists, albums with covers, tracks,
@@ -287,6 +289,45 @@ board supports HTTP most reliably; HTTPS can require more free heap. The server
 stores URLs and passes them through—it does not proxy or convert third-party
 radio streams.
 
+### World radio
+
+The bundled plugin `plugins/radio-browser.js` searches
+[Radio Browser](https://www.radio-browser.info/), a free community directory of
+internet radio stations from around the world. It is the directory used by
+[radio-active](https://github.com/dpnkrpl/radio-active); none of that program's
+code is used, and it does not need to be installed. The server needs an
+internet connection.
+
+Open **Plugins > World radio (Radio Browser)** and search by station name, genre
+or country, for example `jazz`, `France` or `UK`. Leave the box empty for
+popular stations. Each search shows up to 100 stations, board-friendly ones
+first; add `page 2` (as in `jazz page 2`) for the next ones. Use the country's
+name as the directory writes it, or `UK` or `USA`.
+
+Every result starts with one of these labels:
+
+
+|Label               |Meaning                                                                                   |Play on board / Save to Radio|
+|--------------------|------------------------------------------------------------------------------------------|-----------------------------|
+|`Board`             |Listed as MP3 over `http`.                                                                |Yes                          |
+|`Board (may not play)`|Listed as MP3 over `https`, which needs more free board memory.                           |Yes                          |
+|`Browser only`      |Another format (such as AAC or OGG), or HLS, which a board with the MP3 codec cannot play.|No                           |
+
+The labels come from the directory's information; the stations are not tested
+on your board. Some `http` addresses forward to `https`, and some stations are
+offline or restricted to certain countries. Some browsers cannot play every
+`Browser only` station.
+
+**Save to Radio** adds a station to the **Radio** tab and so to
+`/playlist/radio.m3u`. In LCD Wizard, give that address to the Internet Radio
+widget under **Takes more stations from > A playlist at an address**. The widget
+lists up to 256 stations and fetches the list when the board starts, so restart
+the board after saving new ones. Searching is done in the server's web page,
+not on the board.
+
+Searches and plays are sent to Radio Browser from the server. If you do not
+want this plugin, delete `plugins/radio-browser.js` and restart.
+
 ### Board profiles
 
 
@@ -306,8 +347,8 @@ that expects HTTP/1.0.
 ## Adding a plugin
 
 Plugins are JavaScript modules that run in the server process. Only install
-code you trust. Create a file named `plugins/\<plugin-id>.js`, then restart the
-server. The file's default export must include:
+code you trust. Create a file named `plugins/\<plugin-id>.js`, then restart
+the server. The file's default export must include:
 
 ```js
 export default {
@@ -317,6 +358,7 @@ export default {
   description: 'Searches a music provider',
   async search(query) {
     // Return items with id, title, and optional artist, album, duration.
+    // Optional: board: false greys out "Play on board"; station: true adds "Save to Radio".
     return [];
   },
   async resolve(itemId) {
@@ -332,7 +374,7 @@ embedded credentials. The server does not fetch or proxy the resolved URL; the
 browser or board connects to it directly. For services such as Spotify or
 Tidal, an adapter must use the service's permitted API and authentication flow
 and return audio that the target can actually play. No such adapter is included
-in V0.0.2.
+in V0.0.3.
 
 ## HTTP API
 
@@ -381,11 +423,12 @@ Admin-protected when a password is set:
 
 Run `npm test`. The smoke test starts a real server with generated audio, `ffmpeg`
 and a mock board. It covers library scanning, playlists and radio management,
-plugin search/resolve, MP3 pass-through/transcoding, HTTP/1.0 and ICY behavior,
-theme/logo, board-pack ZIP, board playback and queue controls (including
-stopping by hand), local-network restrictions, cross-site requests, password
-storage and protection, unreadable music folders and path traversal. The Board
-Page's own JavaScript is not tested automatically.
+plugin search/resolve, the World radio plugin (against a stand-in directory, so
+the tests need no internet), MP3 pass-through/transcoding, HTTP/1.0 and ICY
+behavior, theme/logo, board-pack ZIP, board playback and queue controls
+(including stopping by hand), local-network restrictions, cross-site requests,
+password storage and protection, unreadable music folders and path traversal.
+The Board Page's own JavaScript is not tested automatically.
 
 ## Hardware status
 

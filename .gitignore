@@ -3,7 +3,8 @@ data/
 *.log
 .DS_Store
 .env
-# Your own provider adapters stay on your machine.
+# Your own provider adapters stay on your machine; the bundled one is part of the project.
 plugins/*
 !plugins/.gitkeep
+!plugins/radio-browser.js
 .claude/settings.local.json

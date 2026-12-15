@@ -429,13 +429,20 @@ async function viewPlugins() {
             const resolved = await api(`/api/plugins/${plugin.id}/resolve`, { method: 'POST', json: { itemId: item.id } });
             playUrlHere(resolved.url, resolved.title || item.title, resolved.artist || item.artist || plugin.name, 'plugin');
           }) }, 'Listen here'),
-          h('button', { class: 'btn', disabled: !board(), onclick: guard(async () => {
+          h('button', { class: 'btn', disabled: !board() || !item.board, onclick: guard(async () => {
             const resolved = await api(`/api/plugins/${plugin.id}/resolve`, { method: 'POST', json: { itemId: item.id } });
             await api(`/api/boards/${S.boardId}/url`, { json: { url: resolved.url } });
             S.last = { title: resolved.title || item.title };
             S.browserQueue = []; S.current = { title: S.last.title, sub: board().name, trackId: '', kind: 'plugin' };
             setOutput('board'); setNow(S.last.title, board().name);
-          }) }, 'Play on board'))))) : h('div', { class: 'empty' }, 'No results.'));
+          }) }, 'Play on board'),
+          // The saved list is also the board's radio playlist, so a browser-only station stays out of it.
+          item.station && h('button', { class: 'btn', disabled: !item.board, onclick: guard(async e => {
+            const button = e.target;
+            const resolved = await api(`/api/plugins/${plugin.id}/resolve`, { method: 'POST', json: { itemId: item.id } });
+            await api('/api/radios', { json: { name: item.title, url: resolved.url } });
+            button.disabled = true; button.textContent = 'Saved'; toast('Saved to Radio');
+          }) }, 'Save to Radio'))))) : h('div', { class: 'empty' }, 'No results.'));
     });
     const searchButton = h('button', { class: 'btn primary', type: 'button', onclick: searchPlugin }, 'Search');
     root.append(h('section', { class: 'panel' },

@@ -1,6 +1,6 @@
 {
   "name": "esp-music-server",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "A local music server for ESP32 boards running LCD Wizard: MP3 streams, radio stations, a themeable web UI and a board pack.",
   "type": "module",
   "main": "server.js",

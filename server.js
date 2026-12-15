@@ -1,4 +1,4 @@
-// ESP Music Server V0.0.2. Run it with: node server.js
+// ESP Music Server V0.0.3. Run it with: node server.js
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -254,7 +254,7 @@ const server = http.createServer(async (req, res) => {
 // ---------- start ----------
 await plugins.load();
 server.listen(S().port, '0.0.0.0', () => {
-  console.log(`ESP Music Server V0.0.2 on port ${S().port}`);
+  console.log(`ESP Music Server V0.0.3 on port ${S().port}`);
   for (const a of lanAddresses()) console.log(`  http://${a}:${S().port}`);
   if (!ffmpegOk) console.log('  ffmpeg not found: only MP3 files can be sent to boards, and not re-encoded for small boards.');
   if (!S().musicDirs.length) console.log('  No music folder set yet: open the page and add one under Settings.');
